@@ -1,4 +1,5 @@
 const TOKEN_STORAGE_KEY = 'lws_token'
+const API_URL = (import.meta.env.VITE_API_URL || '').replace(/\/$/, '')
 
 export function getStoredToken() {
   return localStorage.getItem(TOKEN_STORAGE_KEY)
