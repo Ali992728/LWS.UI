@@ -31,7 +31,12 @@ export default function LoginPage() {
     setLoading(true)
     try {
       const res = await loginApi({ email: email.trim(), password })
-      const token = res?.data?.token
+
+      const token =
+        typeof res?.data === 'string'
+          ? res.data
+          : res?.data?.token || res?.data?.Token
+      
       if (!token) {
         throw new Error(res?.message || 'Login succeeded but no token was returned.')
       }

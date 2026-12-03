@@ -74,7 +74,7 @@ export async function apiRequest(endpoint, options = {}) {
 
   let response
   try {
-    response = await fetch(endpoint, {
+    response = await fetch(`${API_URL}${endpoint}`, {
       ...options,
       headers,
     })
