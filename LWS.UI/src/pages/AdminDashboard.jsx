@@ -12,7 +12,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   addLaptopApi,
   deleteLaptopApi,
@@ -20,16 +20,26 @@ import {
   updateLaptopApi,
 } from '../api/laptopApi'
 import LaptopFormModal from '../components/LaptopFormModal'
+import Pagination from '../components/Pagination'
 import { useAuth } from '../context/useAuth'
 import { formatPrice, formatRemainingTime } from '../utils/formatters'
 
 export default function AdminDashboard() {
   const { user } = useAuth()
+  const [searchParams] = useSearchParams()
+  const perPageParam = Number(searchParams.get('perPage'))
+  const initialPageSize =
+    Number.isInteger(perPageParam) && perPageParam >= 1 && perPageParam <= 50
+      ? perPageParam
+      : 12
+
   const [laptops, setLaptops] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [feedback, setFeedback] = useState('')
   const [searchQuery, setSearchQuery] = useState('')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(initialPageSize)
   const [modalState, setModalState] = useState({ open: false, mode: 'add', laptop: null })
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [submitting, setSubmitting] = useState(false)
@@ -87,6 +97,13 @@ export default function AdminDashboard() {
     )
   }, [laptops, searchQuery])
 
+  const totalPages = Math.max(1, Math.ceil(filteredLaptops.length / pageSize))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedLaptops = useMemo(
+    () => filteredLaptops.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [filteredLaptops, safePage, pageSize]
+  )
+
   const stats = useMemo(() => {
     const total = laptops.length
     const inStock = laptops.filter((l) => l.isAvailable !== false).length
@@ -141,16 +158,16 @@ export default function AdminDashboard() {
             <ShieldCheck size={16} />
             Admin Control Center
           </div>
-          <h1 style={{ margin: '6px 0 4px', fontSize: '1.85rem', fontWeight: 800 }}>
+          <h1 className="admin-header-title">
             Laptop Inventory Dashboard
           </h1>
-          <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.92rem' }}>
+          <p className="admin-header-subtitle">
             Signed in as <strong>{user?.email}</strong> — Manage catalog items (Add, Update,
             Delete).
           </p>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div className="admin-header-actions">
           {timeLeft && (
             <span className="user-badge" title="Backend JWT expires after 5 minutes">
               <Clock size={14} color="#fbbf24" />
@@ -230,7 +247,10 @@ export default function AdminDashboard() {
               style={{ paddingLeft: 36 }}
               placeholder="Filter table by serial, brand, model, CPU..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value)
+                setCurrentPage(1)
+              }}
             />
           </div>
 
@@ -264,100 +284,190 @@ export default function AdminDashboard() {
             </button>
           </div>
         ) : (
-          <div className="table-scroll">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Laptop</th>
-                  <th>Serial No</th>
-                  <th>Specs</th>
-                  <th>Price</th>
-                  <th>Status</th>
-                  <th style={{ textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredLaptops.map((item) => {
-                  const available = item.isAvailable !== false
-                  return (
-                    <tr key={item.id || item.serialNo}>
-                      <td>
-                        <div className="table-laptop-cell">
-                          {item.imageUrl ? (
-                            <img
-                              src={item.imageUrl}
-                              alt={item.model || 'Laptop'}
-                              className="table-thumb"
-                            />
-                          ) : (
-                            <div
-                              className="table-thumb"
-                              style={{ display: 'grid', placeItems: 'center', color: 'var(--text-muted)' }}
-                            >
-                              <LaptopIcon size={18} />
-                            </div>
-                          )}
-                          <div>
-                            <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
-                              {item.brand} {item.model}
-                            </div>
-                            <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                              {item.display || 'Standard Display'}
+          <>
+            <div className="table-scroll admin-table-desktop">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Laptop</th>
+                    <th>Serial No</th>
+                    <th>Specs</th>
+                    <th>Price</th>
+                    <th>Status</th>
+                    <th style={{ textAlign: 'right' }}>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {paginatedLaptops.map((item) => {
+                    const available = item.isAvailable !== false
+                    return (
+                      <tr key={item.id || item.serialNo}>
+                        <td>
+                          <div className="table-laptop-cell">
+                            {item.imageUrl ? (
+                              <img
+                                src={item.imageUrl}
+                                alt={item.model || 'Laptop'}
+                                className="table-thumb"
+                              />
+                            ) : (
+                              <div
+                                className="table-thumb"
+                                style={{ display: 'grid', placeItems: 'center', color: 'var(--text-muted)' }}
+                              >
+                                <LaptopIcon size={18} />
+                              </div>
+                            )}
+                            <div>
+                              <div style={{ fontWeight: 700, color: 'var(--text-primary)' }}>
+                                {item.brand} {item.model}
+                              </div>
+                              <div style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>
+                                {item.display || 'Standard Display'}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="mono" style={{ fontSize: '0.82rem' }}>
-                        {item.serialNo}
-                      </td>
-                      <td style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
-                        {[item.processor, item.ram, item.storage, item.gpu]
-                          .filter(Boolean)
-                          .join(' · ') || '—'}
-                      </td>
-                      <td style={{ fontWeight: 700 }}>{formatPrice(item.price)}</td>
-                      <td>
-                        <span className={`badge-pill ${available ? 'ok' : 'no'}`}>
-                          {available ? 'In Stock' : 'Out of Stock'}
-                        </span>
-                      </td>
-                      <td>
-                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
-                          {item.serialNo && (
-                            <Link
-                              to={`/laptop/${encodeURIComponent(item.serialNo)}`}
+                        </td>
+                        <td className="mono" style={{ fontSize: '0.82rem' }}>
+                          {item.serialNo}
+                        </td>
+                        <td style={{ fontSize: '0.82rem', color: 'var(--text-secondary)' }}>
+                          {[item.processor, item.ram, item.storage, item.gpu]
+                            .filter(Boolean)
+                            .join(' · ') || '—'}
+                        </td>
+                        <td style={{ fontWeight: 700 }}>{formatPrice(item.price)}</td>
+                        <td>
+                          <span className={`badge-pill ${available ? 'ok' : 'no'}`}>
+                            {available ? 'In Stock' : 'Out of Stock'}
+                          </span>
+                        </td>
+                        <td>
+                          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+                            {item.serialNo && (
+                              <Link
+                                to={`/laptop/${encodeURIComponent(item.serialNo)}`}
+                                className="btn btn-secondary btn-sm"
+                                title="View details"
+                              >
+                                View
+                              </Link>
+                            )}
+                            <button
+                              type="button"
                               className="btn btn-secondary btn-sm"
-                              title="View details"
+                              onClick={() =>
+                                setModalState({ open: true, mode: 'edit', laptop: item })
+                              }
                             >
-                              View
-                            </Link>
-                          )}
-                          <button
-                            type="button"
-                            className="btn btn-secondary btn-sm"
-                            onClick={() =>
-                              setModalState({ open: true, mode: 'edit', laptop: item })
-                            }
+                              <Pencil size={14} />
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-danger btn-sm"
+                              onClick={() => setDeleteTarget(item)}
+                            >
+                              <Trash2 size={14} />
+                              Delete
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="admin-mobile-list">
+              {paginatedLaptops.map((item) => {
+                const available = item.isAvailable !== false
+                const specs = [item.processor, item.ram, item.storage, item.gpu]
+                  .filter(Boolean)
+                  .join(' · ')
+                return (
+                  <article key={item.id || item.serialNo} className="admin-mobile-card">
+                    <div className="admin-mobile-card-top">
+                      <div className="admin-mobile-card-main">
+                        {item.imageUrl ? (
+                          <img
+                            src={item.imageUrl}
+                            alt={item.model || 'Laptop'}
+                            className="table-thumb"
+                          />
+                        ) : (
+                          <div
+                            className="table-thumb"
+                            style={{ display: 'grid', placeItems: 'center', color: 'var(--text-muted)' }}
                           >
-                            <Pencil size={14} />
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            className="btn btn-danger btn-sm"
-                            onClick={() => setDeleteTarget(item)}
-                          >
-                            <Trash2 size={14} />
-                            Delete
-                          </button>
+                            <LaptopIcon size={18} />
+                          </div>
+                        )}
+                        <div className="admin-mobile-card-title-wrap">
+                          <div className="admin-mobile-card-title">
+                            {item.brand} {item.model}
+                          </div>
+                          <div className="mono admin-mobile-card-serial">
+                            SN: {item.serialNo}
+                          </div>
                         </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+                      </div>
+                      <span className={`badge-pill ${available ? 'ok' : 'no'}`}>
+                        {available ? 'In Stock' : 'Out of Stock'}
+                      </span>
+                    </div>
+
+                    {specs && <div className="admin-mobile-card-specs">{specs}</div>}
+
+                    <div className="admin-mobile-card-price">{formatPrice(item.price)}</div>
+
+                    <div className="admin-mobile-card-actions">
+                      {item.serialNo && (
+                        <Link
+                          to={`/laptop/${encodeURIComponent(item.serialNo)}`}
+                          className="btn btn-secondary btn-sm"
+                        >
+                          View
+                        </Link>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        onClick={() =>
+                          setModalState({ open: true, mode: 'edit', laptop: item })
+                        }
+                      >
+                        <Pencil size={14} />
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-danger btn-sm"
+                        onClick={() => setDeleteTarget(item)}
+                      >
+                        <Trash2 size={14} />
+                        Delete
+                      </button>
+                    </div>
+                  </article>
+                )
+              })}
+            </div>
+
+            <Pagination
+              currentPage={safePage}
+              totalItems={filteredLaptops.length}
+              pageSize={pageSize}
+              onPageChange={(nextPage) => setCurrentPage(nextPage)}
+              onPageSizeChange={(nextSize) => {
+                setPageSize(nextSize)
+                setCurrentPage(1)
+              }}
+              itemLabel="laptops"
+              className="pagination-bar-embedded"
+            />
+          </>
         )}
       </section>
 

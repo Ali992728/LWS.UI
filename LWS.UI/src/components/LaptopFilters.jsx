@@ -134,6 +134,7 @@ export default function LaptopFilters({ onFilter, activeLabel, loading }) {
                 <input
                   id="filter-min-price"
                   type="number"
+                  inputMode="numeric"
                   min="0"
                   step="1"
                   className="input"
@@ -149,6 +150,7 @@ export default function LaptopFilters({ onFilter, activeLabel, loading }) {
                 <input
                   id="filter-max-price"
                   type="number"
+                  inputMode="numeric"
                   min="0"
                   step="1"
                   className="input"
@@ -160,14 +162,16 @@ export default function LaptopFilters({ onFilter, activeLabel, loading }) {
             </>
           )}
 
-          <button type="submit" className="btn btn-primary" disabled={loading}>
-            <Search size={16} />
-            Search
-          </button>
-          <button type="button" className="btn btn-secondary" onClick={handleReset} disabled={loading}>
-            <RotateCcw size={16} />
-            Reset
-          </button>
+          <div className="filter-actions">
+            <button type="submit" className="btn btn-primary" disabled={loading}>
+              <Search size={16} />
+              Search
+            </button>
+            <button type="button" className="btn btn-secondary" onClick={handleReset} disabled={loading}>
+              <RotateCcw size={16} />
+              Reset
+            </button>
+          </div>
         </form>
       )}
 

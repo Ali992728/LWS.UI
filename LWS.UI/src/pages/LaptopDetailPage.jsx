@@ -1,15 +1,21 @@
 import {
   AlertCircle,
   ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
   Cpu,
   HardDrive,
   Laptop as LaptopIcon,
   LayoutDashboard,
+  Maximize2,
   MemoryStick,
   Monitor,
   Tv,
+  X,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { getLaptopBySerialNoApi } from '../api/laptopApi'
 import { useAuth } from '../context/useAuth'
@@ -21,6 +27,10 @@ export default function LaptopDetailPage() {
   const [laptop, setLaptop] = useState(null)
   const [selectedImage, setSelectedImage] = useState('')
   const [imgError, setImgError] = useState(false)
+  const [zoomActive, setZoomActive] = useState(false)
+  const [zoomPos, setZoomPos] = useState({ x: 50, y: 50 })
+  const [lightboxOpen, setLightboxOpen] = useState(false)
+  const [lightboxZoom, setLightboxZoom] = useState(1)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -50,6 +60,31 @@ export default function LaptopDetailPage() {
       cancelled = true
     }
   }, [serialNo])
+
+  const images = useMemo(() => getLaptopImages(laptop), [laptop])
+  const currentIndex = Math.max(0, images.indexOf(selectedImage))
+
+  useEffect(() => {
+    if (!lightboxOpen) return undefined
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setLightboxOpen(false)
+        setLightboxZoom(1)
+      } else if (e.key === 'ArrowRight' && images.length > 1) {
+        const nextIdx = (currentIndex + 1) % images.length
+        setSelectedImage(images[nextIdx])
+        setImgError(false)
+        setLightboxZoom(1)
+      } else if (e.key === 'ArrowLeft' && images.length > 1) {
+        const prevIdx = (currentIndex - 1 + images.length) % images.length
+        setSelectedImage(images[prevIdx])
+        setImgError(false)
+        setLightboxZoom(1)
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [lightboxOpen, currentIndex, images])
 
   if (loading) {
     return (
@@ -82,8 +117,35 @@ export default function LaptopDetailPage() {
     )
   }
 
-  const images = getLaptopImages(laptop)
   const available = laptop.isAvailable !== false
+
+  const handleGalleryPointerMove = (e) => {
+    if (e.pointerType !== 'mouse' || !selectedImage || imgError) return
+    const rect = e.currentTarget.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    const x = Math.min(100, Math.max(0, ((e.clientX - rect.left) / rect.width) * 100))
+    const y = Math.min(100, Math.max(0, ((e.clientY - rect.top) / rect.height) * 100))
+    setZoomActive(true)
+    setZoomPos({ x, y })
+  }
+
+  const handleOpenLightbox = () => {
+    if (!selectedImage || imgError) return
+    setZoomActive(false)
+    setLightboxZoom(1)
+    setLightboxOpen(true)
+  }
+
+  const handleCloseLightbox = () => {
+    setLightboxOpen(false)
+    setLightboxZoom(1)
+  }
+
+  const handleSelectImage = (imgUrl) => {
+    setSelectedImage(imgUrl)
+    setImgError(false)
+    setLightboxZoom(1)
+  }
 
   return (
     <div className="container" style={{ marginTop: 28 }}>
@@ -103,13 +165,53 @@ export default function LaptopDetailPage() {
 
       <div className="detail-layout">
         <div className="gallery-card">
-          <div className="gallery-main">
+          <div
+            className={`gallery-main ${selectedImage && !imgError ? 'is-zoomable' : ''} ${zoomActive ? 'is-zooming' : ''}`}
+            onPointerMove={handleGalleryPointerMove}
+            onPointerLeave={() => setZoomActive(false)}
+            onClick={handleOpenLightbox}
+            role={selectedImage && !imgError ? 'button' : undefined}
+            tabIndex={selectedImage && !imgError ? 0 : undefined}
+            aria-label={selectedImage && !imgError ? 'Click to open full-screen zoomable view' : undefined}
+            onKeyDown={(e) => {
+              if ((e.key === 'Enter' || e.key === ' ') && selectedImage && !imgError) {
+                e.preventDefault()
+                handleOpenLightbox()
+              }
+            }}
+          >
             {selectedImage && !imgError ? (
-              <img
-                src={selectedImage}
-                alt={`${laptop.brand || ''} ${laptop.model || 'Laptop'}`}
-                onError={() => setImgError(true)}
-              />
+              <>
+                <img
+                  src={selectedImage}
+                  alt={`${laptop.brand || ''} ${laptop.model || 'Laptop'}`}
+                  onError={() => setImgError(true)}
+                  style={
+                    zoomActive
+                      ? {
+                          transform: 'scale(2.2)',
+                          transformOrigin: `${zoomPos.x}% ${zoomPos.y}%`,
+                        }
+                      : undefined
+                  }
+                />
+                <span className="gallery-zoom-hint" aria-hidden="true">
+                  <ZoomIn size={14} />
+                  <span className="gallery-zoom-hint-desktop">Hover to zoom · Click to expand</span>
+                  <span className="gallery-zoom-hint-mobile">Tap to zoom</span>
+                </span>
+                <button
+                  type="button"
+                  className="gallery-expand-btn"
+                  aria-label="Open full-screen image zoom"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    handleOpenLightbox()
+                  }}
+                >
+                  <Maximize2 size={16} />
+                </button>
+              </>
             ) : (
               <div className="laptop-fallback-img">
                 <LaptopIcon size={54} strokeWidth={1.4} />
@@ -125,10 +227,13 @@ export default function LaptopDetailPage() {
                   key={`${imgUrl}-${idx}`}
                   type="button"
                   className={`gallery-thumb-btn ${selectedImage === imgUrl ? 'active' : ''}`}
-                  onClick={() => {
-                    setSelectedImage(imgUrl)
-                    setImgError(false)
+                  onPointerEnter={(e) => {
+                    if (e.pointerType === 'mouse') {
+                      handleSelectImage(imgUrl)
+                    }
                   }}
+                  onClick={() => handleSelectImage(imgUrl)}
+                  aria-label={`View image ${idx + 1}`}
                 >
                   <img src={imgUrl} alt={`View ${idx + 1}`} />
                 </button>
@@ -145,27 +250,16 @@ export default function LaptopDetailPage() {
             </span>
           </div>
 
-          <h1 style={{ margin: '8px 0 6px', fontSize: '2rem', fontWeight: 800, letterSpacing: '-0.02em' }}>
+          <h1 className="detail-title">
             {laptop.model || 'Laptop Model'}
           </h1>
-          <div className="mono" style={{ color: 'var(--text-muted)', fontSize: '0.86rem' }}>
+          <div className="mono detail-serial">
             Serial No: {laptop.serialNo}
           </div>
 
-          <div
-            style={{
-              marginTop: 20,
-              padding: '16px 18px',
-              borderRadius: 'var(--radius-md)',
-              background: 'var(--bg-canvas)',
-              border: '1px solid var(--border-subtle)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-            }}
-          >
+          <div className="detail-price-box">
             <span style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>Price</span>
-            <span style={{ fontSize: '1.75rem', fontWeight: 800, color: 'var(--accent)' }}>
+            <span className="detail-price-value">
               {formatPrice(laptop.price)}
             </span>
           </div>
@@ -213,6 +307,116 @@ export default function LaptopDetailPage() {
           </div>
         </div>
       </div>
+
+      {lightboxOpen && selectedImage && (
+        <div
+          className="lightbox-backdrop"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Image zoom viewer"
+          onClick={handleCloseLightbox}
+        >
+          <div className="lightbox-toolbar" onClick={(e) => e.stopPropagation()}>
+            <span className="lightbox-counter">
+              {currentIndex + 1} / {images.length}
+            </span>
+            <div className="lightbox-controls">
+              <button
+                type="button"
+                className="lightbox-btn"
+                onClick={() => setLightboxZoom((z) => Math.max(1, Number((z - 0.5).toFixed(1))))}
+                disabled={lightboxZoom <= 1}
+                aria-label="Zoom out"
+              >
+                <ZoomOut size={18} />
+              </button>
+              <span className="lightbox-zoom-label">{Math.round(lightboxZoom * 100)}%</span>
+              <button
+                type="button"
+                className="lightbox-btn"
+                onClick={() => setLightboxZoom((z) => Math.min(3, Number((z + 0.5).toFixed(1))))}
+                disabled={lightboxZoom >= 3}
+                aria-label="Zoom in"
+              >
+                <ZoomIn size={18} />
+              </button>
+              <button
+                type="button"
+                className="lightbox-btn lightbox-close-btn"
+                onClick={handleCloseLightbox}
+                aria-label="Close zoom viewer"
+              >
+                <X size={20} />
+              </button>
+            </div>
+          </div>
+
+          <div className="lightbox-stage" onClick={(e) => e.stopPropagation()}>
+            {images.length > 1 && (
+              <button
+                type="button"
+                className="lightbox-nav lightbox-prev"
+                aria-label="Previous image"
+                onClick={() => {
+                  const prevIdx = (currentIndex - 1 + images.length) % images.length
+                  handleSelectImage(images[prevIdx])
+                }}
+              >
+                <ChevronLeft size={24} />
+              </button>
+            )}
+
+            <div className={`lightbox-scroll-area ${lightboxZoom > 1 ? 'is-zoomed' : ''}`}>
+              <img
+                src={selectedImage}
+                alt={`${laptop.brand || ''} ${laptop.model || 'Laptop'}`}
+                className="lightbox-img"
+                style={
+                  lightboxZoom > 1
+                    ? {
+                        height: `calc((100dvh - 170px) * ${lightboxZoom})`,
+                        width: 'auto',
+                        maxWidth: 'none',
+                        maxHeight: 'none',
+                      }
+                    : undefined
+                }
+                onClick={() => setLightboxZoom((z) => (z > 1 ? 1 : 2))}
+              />
+            </div>
+
+            {images.length > 1 && (
+              <button
+                type="button"
+                className="lightbox-nav lightbox-next"
+                aria-label="Next image"
+                onClick={() => {
+                  const nextIdx = (currentIndex + 1) % images.length
+                  handleSelectImage(images[nextIdx])
+                }}
+              >
+                <ChevronRight size={24} />
+              </button>
+            )}
+          </div>
+
+          {images.length > 1 && (
+            <div className="lightbox-thumbs" onClick={(e) => e.stopPropagation()}>
+              {images.map((imgUrl, idx) => (
+                <button
+                  key={`lb-${imgUrl}-${idx}`}
+                  type="button"
+                  className={`gallery-thumb-btn ${selectedImage === imgUrl ? 'active' : ''}`}
+                  onClick={() => handleSelectImage(imgUrl)}
+                  aria-label={`Select image ${idx + 1}`}
+                >
+                  <img src={imgUrl} alt={`Thumbnail ${idx + 1}`} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

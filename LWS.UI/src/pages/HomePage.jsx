@@ -1,28 +1,39 @@
 import { AlertCircle, Laptop, MessageCircle, Store } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   getAllLaptopsApi,
   getLaptopsByPriceRangeApi,
 } from '../api/laptopApi'
-import heroLaptopsImg from '../assets/hero-laptops.png'
+import heroLaptopsImg from '../assets/hero-laptops.jpg'
 import LaptopCard from '../components/LaptopCard'
 import LaptopFilters from '../components/LaptopFilters'
+import Pagination from '../components/Pagination'
 import { STORE_INFO } from '../constants/storeInfo'
 import { useAuth } from '../context/useAuth'
 import { formatPrice } from '../utils/formatters'
 
 export default function HomePage() {
   const { isAdmin } = useAuth()
+  const [searchParams] = useSearchParams()
+  const perPageParam = Number(searchParams.get('perPage'))
+  const initialPageSize =
+    Number.isInteger(perPageParam) && perPageParam >= 1 && perPageParam <= 50
+      ? perPageParam
+      : 12
+
   const [laptops, setLaptops] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [activeLabel, setActiveLabel] = useState('All Laptops')
+  const [currentPage, setCurrentPage] = useState(1)
+  const [pageSize, setPageSize] = useState(initialPageSize)
 
   const loadAll = useCallback(async () => {
     setLoading(true)
     setError('')
     setActiveLabel('All Laptops')
+    setCurrentPage(1)
     try {
       const res = await getAllLaptopsApi()
       setLaptops(Array.isArray(res?.data) ? res.data : [])
@@ -64,6 +75,7 @@ export default function HomePage() {
 
     setLoading(true)
     setError('')
+    setCurrentPage(1)
     try {
       if (criteria.type === 'brand') {
         const q = criteria.value.toLowerCase()
@@ -96,6 +108,23 @@ export default function HomePage() {
     } finally {
       setLoading(false)
     }
+  }
+
+  const totalPages = Math.max(1, Math.ceil(laptops.length / pageSize))
+  const safePage = Math.min(currentPage, totalPages)
+  const paginatedLaptops = useMemo(
+    () => laptops.slice((safePage - 1) * pageSize, safePage * pageSize),
+    [laptops, safePage, pageSize]
+  )
+
+  const handlePageChange = (nextPage) => {
+    setCurrentPage(nextPage)
+    document.getElementById('catalog')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+
+  const handlePageSizeChange = (nextSize) => {
+    setPageSize(nextSize)
+    setCurrentPage(1)
   }
 
   return (
@@ -159,7 +188,9 @@ export default function HomePage() {
           <span style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
             {loading
               ? 'Loading...'
-              : `${laptops.length} laptop${laptops.length === 1 ? '' : 's'} shown`}
+              : totalPages > 1
+                ? `Page ${safePage} of ${totalPages} · ${laptops.length} laptops`
+                : `${laptops.length} laptop${laptops.length === 1 ? '' : 's'} shown`}
           </span>
         </div>
 
@@ -187,11 +218,22 @@ export default function HomePage() {
             </button>
           </div>
         ) : (
-          <div className="laptop-grid">
-            {laptops.map((item) => (
-              <LaptopCard key={item.id || item.serialNo} laptop={item} />
-            ))}
-          </div>
+          <>
+            <div className="laptop-grid">
+              {paginatedLaptops.map((item) => (
+                <LaptopCard key={item.id || item.serialNo} laptop={item} />
+              ))}
+            </div>
+
+            <Pagination
+              currentPage={safePage}
+              totalItems={laptops.length}
+              pageSize={pageSize}
+              onPageChange={handlePageChange}
+              onPageSizeChange={handlePageSizeChange}
+              itemLabel="laptops"
+            />
+          </>
         )}
       </div>
     </>
