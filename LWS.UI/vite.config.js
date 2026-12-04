@@ -11,7 +11,7 @@ export default defineConfig({
     strictPort: true,
     proxy: {
       '/api': {
-        target: process.env.VITE_API_TARGET || 'http://localhost:5291',
+        target: process.env.VITE_API_TARGET || 'https://laptopwholesalestore.runasp.net',
         changeOrigin: true,
         secure: false,
       },
